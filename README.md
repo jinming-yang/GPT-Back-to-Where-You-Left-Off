@@ -7,7 +7,7 @@
 
 ## 下载
 
-下载 [GPT-Back-to-Where-You-Left-Off-v2-Windows.zip](./GPT-Back-to-Where-You-Left-Off-v2-Windows.zip)，解压后运行其中的 `ScrollBookmark.exe`。屏幕右上角会出现一个可拖动的浮窗。
+下载 [GPT-Back-to-Where-You-Left-Off-v2-Windows.zip](./GPT-Back-to-Where-You-Left-Off-v2-Windows.zip)，先将 ZIP 完整解压到本地文件夹，再双击解压出的 `ScrollBookmark.exe`。浮窗会出现在鼠标所在屏幕的右上角。
 
 ## 使用方法
 
@@ -17,10 +17,16 @@
 
 ## 适用范围
 
-- 适用于 Windows。ChatGPT 网页版、桌面版，以及 Chat、Work、Codex 中的阅读区，只要当前窗口向 Windows 提供可用的竖向滚动控制，就可以尝试。实际兼容性取决于客户端和页面。
+- 适用于 Windows 10 和 Windows 11，使用系统自带的 .NET Framework。ChatGPT 网页版、桌面版，以及 Chat、Work、Codex 中的阅读区，只要当前窗口向 Windows 提供可用的竖向滚动控制，就可以尝试。实际兼容性取决于客户端和页面。
 - 如果提示找不到可标记的阅读区，先切回对话正文，确认它能上下滚动。也可以把鼠标放在正文上，按快捷键重新标记。
 - 工具记录的是滚动位置。切换对话、缩放或改变窗口宽度、在正文上方加载更早的消息，都可能影响返回的位置。遇到这些情况请重新标记。
 - 书签只保存在程序运行时的内存中。程序无需管理员权限，不发送网络请求，也不读取对话文本。
+
+## 双击后没有反应
+
+1. 确认下载的是上面链接的 Windows ZIP，并完整解压后运行 `ScrollBookmark.exe`。程序以浮窗显示，任务栏没有单独的图标。有多个显示器时，查看双击文件时鼠标所在屏幕的右上角。
+2. 如果 Windows 提示未知发布者或拦截了程序，保留提示原文。当前 EXE 没有代码签名，Windows 可能在程序启动前拦截它。公司或学校管理的电脑请联系管理员。
+3. 如果弹出「程序无法启动」，可查看提示中的错误详情。能写入日志时，文件在 `%LOCALAPPDATA%\ScrollBookmark\startup-error.log`。反馈时请提供 Windows 版本、错误提示和是否出现 `ScrollBookmark.exe` 进程，以便定位原因。
 
 ## 版权与使用许可
 

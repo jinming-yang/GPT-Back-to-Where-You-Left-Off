@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,14 +13,56 @@ namespace ScrollBookmark
 {
     internal static class Program
     {
-        [STAThread]
-        private static void Main()
-        {
-            Native.SetProcessDpiAwarenessContext(new IntPtr(-4));
-            Application.EnableVisualStyles();
+        internal const string Title = "GPT-返回上一次的地方";
 
-            using (var toolbar = new BookmarkToolbar())
-                Application.Run(toolbar);
+        [STAThread]
+        private static int Main()
+        {
+            try
+            {
+                Native.EnableDpiAwareness();
+                Application.EnableVisualStyles();
+
+                using (var toolbar = new BookmarkToolbar())
+                    Application.Run(toolbar);
+
+                return 0;
+            }
+            catch (Exception error)
+            {
+                string logPath = WriteStartupLog(error);
+                string message = "程序无法启动。" + Environment.NewLine + Environment.NewLine
+                    + error.GetType().Name + ": " + error.Message;
+                if (logPath != null)
+                    message += Environment.NewLine + Environment.NewLine + "错误日志：" + logPath;
+
+                MessageBox.Show(message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
+        }
+
+        private static string WriteStartupLog(Exception error)
+        {
+            try
+            {
+                string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (string.IsNullOrEmpty(localData))
+                    return null;
+
+                string folder = Path.Combine(localData, "ScrollBookmark");
+                Directory.CreateDirectory(folder);
+                string logPath = Path.Combine(folder, "startup-error.log");
+                File.WriteAllText(logPath, DateTimeOffset.Now.ToString("o") + Environment.NewLine + error);
+                return logPath;
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
     }
 
@@ -32,7 +75,7 @@ namespace ScrollBookmark
 
         internal BookmarkToolbar()
         {
-            Text = "GPT-返回上一次的地方";
+            Text = Program.Title;
             TopMost = true;
             ShowInTaskbar = false;
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
@@ -403,8 +446,26 @@ namespace ScrollBookmark
         [StructLayout(LayoutKind.Sequential)]
         internal struct PhysicalPoint { internal int X, Y; }
 
+        internal static void EnableDpiAwareness()
+        {
+            try
+            {
+                if (SetProcessDpiAwarenessContext(new IntPtr(-4)))
+                    return;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Older Windows builds only support setting system DPI awareness.
+            }
+
+            SetProcessDPIAware();
+        }
+
         [DllImport("user32.dll")]
-        internal static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+        private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
 
         [DllImport("user32.dll")]
         internal static extern IntPtr GetForegroundWindow();
