@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -32,7 +32,7 @@ namespace ScrollBookmark
 
         internal BookmarkToolbar()
         {
-            Text = "滚动书签 · v2";
+            Text = "GPT-回到上一次的地方";
             TopMost = true;
             ShowInTaskbar = false;
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
