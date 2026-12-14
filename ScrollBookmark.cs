@@ -32,7 +32,7 @@ namespace ScrollBookmark
 
         internal BookmarkToolbar()
         {
-            Text = "GPT-回到上一次的地方";
+            Text = "GPT-返回上一次的地方";
             TopMost = true;
             ShowInTaskbar = false;
             FormBorderStyle = FormBorderStyle.FixedToolWindow;

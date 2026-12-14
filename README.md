@@ -1,4 +1,7 @@
-# GPT-回到上一次的地方
+# GPT-返回上一次的地方
+
+**GPT Back to Where You Left Off**
+
 
 一个 Windows 桌面小工具。在 ChatGPT 里读到一半想追问时，先标记当前位置。看完新回复后，一键跳回刚才读到的地方。
 
