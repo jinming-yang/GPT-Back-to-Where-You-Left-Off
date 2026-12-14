@@ -7,7 +7,7 @@
 
 ## 下载
 
-下载 [ScrollBookmark-v2-Windows.zip](./ScrollBookmark-v2-Windows.zip)，解压后运行其中的 `ScrollBookmark.exe`。屏幕右上角会出现一个可拖动的浮窗。
+下载 [GPT-Back-to-Where-You-Left-Off-v2-Windows.zip](./GPT-Back-to-Where-You-Left-Off-v2-Windows.zip)，解压后运行其中的 `ScrollBookmark.exe`。屏幕右上角会出现一个可拖动的浮窗。
 
 ## 使用方法
 
