@@ -141,9 +141,8 @@ namespace ScrollBookmark
                 {
                     Native.PhysicalPoint point;
                     Native.PhysicalPoint? cursor = Native.GetPhysicalCursorPos(out point) ? point : (Native.PhysicalPoint?)null;
-                    var previous = saved;
                     Report("正在寻找当前窗口的阅读区…");
-                    saved = await Task.Run(() => Bookmark.Capture(window, cursor, previous));
+                    saved = await Task.Run(() => Bookmark.Capture(window, cursor));
                     Report(hotkeys == null ? "已标记。可点「返回位置」。" : "已标记。按 Ctrl+Shift+F10 返回。");
                 }
                 else if (saved == null)
@@ -153,8 +152,22 @@ namespace ScrollBookmark
                 else
                 {
                     var bookmark = saved;
-                    bool confirmed = await Task.Run(() => bookmark.Restore(window));
-                    Report(confirmed ? "已回到标记位置。" : "已请求滚动，但应用未报告预期位置。");
+                    BookmarkRestoreResult result = await Task.Run(() => bookmark.Restore(window));
+                    switch (result)
+                    {
+                        case BookmarkRestoreResult.Restored:
+                            Report("已回到标记位置。");
+                            break;
+                        case BookmarkRestoreResult.AlreadyAtReportedPosition:
+                            Report("未检测到移动。如果正文已滚开，请重新标记。");
+                            break;
+                        case BookmarkRestoreResult.OutsideCurrentRange:
+                            Report("标记位置超出当前滚动范围，请重新标记。");
+                            break;
+                        default:
+                            Report("应用未确认跳转，请在正文中重新标记。");
+                            break;
+                    }
                 }
             }
             catch (ElementNotAvailableException)
@@ -188,8 +201,17 @@ namespace ScrollBookmark
         }
     }
 
+    internal enum BookmarkRestoreResult
+    {
+        Restored,
+        AlreadyAtReportedPosition,
+        OutsideCurrentRange,
+        PositionUnconfirmed
+    }
+
     internal sealed class Bookmark
     {
+        private const double PositionTolerance = 5;
         private readonly IntPtr window;
         private readonly AutomationElement pane;
         private readonly double offset;
@@ -201,7 +223,7 @@ namespace ScrollBookmark
             this.offset = offset;
         }
 
-        internal static Bookmark Capture(IntPtr window, Native.PhysicalPoint? cursor, Bookmark previous)
+        internal static Bookmark Capture(IntPtr window, Native.PhysicalPoint? cursor)
         {
             if (window == IntPtr.Zero || window != Native.GetForegroundWindow())
                 throw new InvalidOperationException("请先切到要标记的聊天窗口。");
@@ -209,8 +231,7 @@ namespace ScrollBookmark
             var owner = AutomationElement.FromHandle(window);
             var bounds = owner.Current.BoundingRectangle;
             var hit = cursor.HasValue ? HitTest(window, cursor.Value) : null;
-            var preferred = previous != null && previous.window == window ? previous.pane : null;
-            var pane = FindPane(hit, owner, preferred, ProbeReadingArea(window, bounds));
+            var pane = FindPane(hit, owner, ProbeReadingArea(window, bounds));
             if (window != Native.GetForegroundWindow())
                 throw new InvalidOperationException("标记时窗口已切换，请回到同一条聊天重试。");
             return FromPane(window, pane);
@@ -251,27 +272,29 @@ namespace ScrollBookmark
         }
 
         internal static AutomationElement FindPane(AutomationElement hit, AutomationElement owner,
-            AutomationElement preferred, IEnumerable<AutomationElement> probes)
+            IEnumerable<AutomationElement> probes)
         {
             var bounds = owner.Current.BoundingRectangle;
-            var pane = FindAncestorPane(hit, owner, bounds);
-            if (pane != null)
-                return pane;
+            double best;
+            var pane = FindAncestorPane(hit, owner, bounds, out best);
 
-            if (preferred != null && PaneScore(preferred, bounds) > 0)
-                return preferred;
-
+            // A pointer or an early probe can land on a smaller scrolling region.
             foreach (var probe in probes)
             {
-                pane = FindAncestorPane(probe, owner, bounds);
-                if (pane != null)
-                    return pane;
+                double score;
+                var candidate = FindAncestorPane(probe, owner, bounds, out score);
+                if (score > best)
+                {
+                    pane = candidate;
+                    best = score;
+                }
             }
+            if (pane != null)
+                return pane;
 
             // Fixed toolbars and white space can be siblings of the main scrolling pane.
             var candidates = owner.FindAll(TreeScope.Descendants,
                 new PropertyCondition(ScrollPattern.VerticallyScrollableProperty, true));
-            double best = 0;
             foreach (AutomationElement candidate in candidates)
             {
                 double score = PaneScore(candidate, bounds);
@@ -287,11 +310,11 @@ namespace ScrollBookmark
         }
 
         private static AutomationElement FindAncestorPane(AutomationElement node, AutomationElement owner,
-            System.Windows.Rect bounds)
+            System.Windows.Rect bounds, out double best)
         {
             var walker = TreeWalker.RawViewWalker;
             AutomationElement pane = null;
-            double best = 0;
+            best = 0;
             try
             {
                 for (int i = 0; node != null && i < 64; i++, node = walker.GetParent(node))
@@ -340,7 +363,7 @@ namespace ScrollBookmark
             return new Bookmark(window, pane, ScrollState.Read(pane).Offset);
         }
 
-        internal bool Restore(IntPtr foreground)
+        internal BookmarkRestoreResult Restore(IntPtr foreground)
         {
             if (foreground != window || foreground != Native.GetForegroundWindow())
                 throw new InvalidOperationException("请回到标记时的窗口，再按返回快捷键。");
@@ -348,21 +371,28 @@ namespace ScrollBookmark
             return RestorePane();
         }
 
-        internal bool RestorePane()
+        internal BookmarkRestoreResult RestorePane()
         {
             var state = ScrollState.Read(pane);
-            double target = Math.Min(offset, state.Maximum);
-            double percent = 100 * target / state.Maximum;
-            state.Pattern.SetScrollPercent(state.HorizontalPercent, percent);
+            if (offset > state.Maximum + PositionTolerance)
+                return BookmarkRestoreResult.OutsideCurrentRange;
+            if (Math.Abs(state.Offset - offset) <= PositionTolerance)
+                return BookmarkRestoreResult.AlreadyAtReportedPosition;
+
+            double percent = 100 * Math.Min(offset / state.Maximum, 1);
+            state.Pattern.SetScrollPercent(ScrollPattern.NoScroll, percent);
 
             // Chromium and other providers can apply the change asynchronously.
+            bool reachedOnLastRead = false;
             for (int i = 0; i < 6; i++)
             {
-                if (Math.Abs(ScrollState.Read(pane).Offset - target) <= 5)
-                    return true;
                 Thread.Sleep(65);
+                bool reached = Math.Abs(ScrollState.Read(pane).Offset - offset) <= PositionTolerance;
+                if (reached && reachedOnLastRead)
+                    return BookmarkRestoreResult.Restored;
+                reachedOnLastRead = reached;
             }
-            return false;
+            return BookmarkRestoreResult.PositionUnconfirmed;
         }
     }
 
@@ -371,14 +401,11 @@ namespace ScrollBookmark
         internal readonly ScrollPattern Pattern;
         internal readonly double Maximum;
         internal readonly double Offset;
-        internal readonly double HorizontalPercent;
-
-        private ScrollState(ScrollPattern pattern, double maximum, double offset, double horizontalPercent)
+        private ScrollState(ScrollPattern pattern, double maximum, double offset)
         {
             Pattern = pattern;
             Maximum = maximum;
             Offset = offset;
-            HorizontalPercent = horizontalPercent;
         }
 
         internal static ScrollState Read(AutomationElement pane)
@@ -398,8 +425,7 @@ namespace ScrollBookmark
 
             // Store the distance from the top, not a percentage of content that can grow.
             double maximum = height * (100 / visiblePercent - 1);
-            double horizontal = metrics.HorizontallyScrollable ? metrics.HorizontalScrollPercent : ScrollPattern.NoScroll;
-            return new ScrollState(pattern, maximum, maximum * positionPercent / 100, horizontal);
+            return new ScrollState(pattern, maximum, maximum * positionPercent / 100);
         }
     }
 
